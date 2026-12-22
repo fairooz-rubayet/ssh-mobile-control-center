@@ -20,6 +20,16 @@ Do **not** open a public issue with exploit details or secrets. If you find a se
 - VNC should remain bound to `127.0.0.1` on the device and be accessed only through an SSH tunnel.
 - Do not expose VNC, the bridge, or the dashboard to the LAN/Internet.
 
+## Host keys
+
+SSH host-key verification is **on by default** (`ssh.strictHostKeyChecking: true`):
+connections honor your `known_hosts` and fail if the device key is unknown or
+changed. For first pairing you can either run one plain `ssh user@device`
+session yourself to populate `known_hosts`, or temporarily set
+`strictHostKeyChecking: false` for a device you own on a trusted USB/LAN link
+(this disables verification entirely and discards host keys — do not leave it
+on for Wi-Fi/shared networks).
+
 ## Credentials
 
 Supported SSH authentication modes (preferred first):

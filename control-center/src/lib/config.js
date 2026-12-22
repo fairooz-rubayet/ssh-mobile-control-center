@@ -70,7 +70,11 @@ function normalize(rawInput) {
     BASE
   );
   const keyPath = resolvePathMaybe(pick(ssh, ['keyPath']) || process.env.SMCC_KEY_PATH || '', BASE);
-  const strictHostKeyChecking = !!pick(ssh, ['strictHostKeyChecking']);
+  // Default: verify host keys (known_hosts). Explicit false opts into
+  // StrictHostKeyChecking=no + UserKnownHostsFile=/dev/null, intended
+  // only for first pairing with your own device on a trusted link.
+  const strictHostKeyCheckingRaw = pick(ssh, ['strictHostKeyChecking']);
+  const strictHostKeyChecking = strictHostKeyCheckingRaw === undefined ? true : !!strictHostKeyCheckingRaw;
 
   const rdEnabled = pick(rd, ['enabled']) !== undefined ? !!rd.enabled : true;
   const rdType = String(pick(rd, ['type', 'protocol']) || 'vnc').toLowerCase();
