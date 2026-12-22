@@ -6,6 +6,7 @@ const { ConnectionManager } = require('./lib/connection');
 const { VncBridge } = require('./lib/bridge');
 const cfg = require('./lib/config');
 const { run, sleep } = require('./lib/exec');
+const { makeAskpassScripts, readPasswordFile, shQuote } = require('./lib/auth');
 
 let win = null;
 let monitor = null;
@@ -112,21 +113,25 @@ function setupIpc() {
       : (cfg.SSH_KEY_PATH && fs.existsSync(cfg.SSH_KEY_PATH)) ? 'key'
       : (cfg.PASSWORD_FILE && fs.existsSync(cfg.PASSWORD_FILE)) ? 'password-file' : 'agent';
     const sshArgs = [];
-    if (!cfg.SSH_STRICT_HOST_KEY_CHECKING) sshArgs.push('-o StrictHostKeyChecking=no','-o UserKnownHostsFile=/dev/null');
-    if (cfg.SSH_PORT && cfg.SSH_PORT !== 22) sshArgs.push('-p ' + cfg.SSH_PORT);
-    if (auth === 'key') sshArgs.push('-i ' + (cfg.SSH_KEY_PATH||''), '-o IdentitiesOnly=yes');
-    else if (auth === 'password-file') sshArgs.push('-o PreferredAuthentications=password','-o PubkeyAuthentication=no');
+    if (!cfg.SSH_STRICT_HOST_KEY_CHECKING) sshArgs.push('-o','StrictHostKeyChecking=no','-o','UserKnownHostsFile=/dev/null');
+    if (cfg.SSH_PORT && cfg.SSH_PORT !== 22) sshArgs.push('-p', String(cfg.SSH_PORT));
+    if (auth === 'key') sshArgs.push('-i', cfg.SSH_KEY_PATH, '-o','IdentitiesOnly=yes');
+    else if (auth === 'password-file') sshArgs.push('-o','PreferredAuthentications=password','-o','PubkeyAuthentication=no');
     const target = cfg.SSH_USER + '@' + cfg.SSH_HOST;
     let bashCmd;
+    let askpass = null;
     if (auth === 'password-file') {
-      const passWsl = (typeof cfg.toWslPasswordPath === 'function') ? cfg.toWslPasswordPath() : '';
-      if (!passWsl) throw new Error('Password file auth selected but no password file is configured.');
-      bashCmd = "umask 077; export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/smcc-askpass.sh DISPLAY=:0; cat > /tmp/smcc-askpass.sh <<'SH'\n#!/bin/bash\ntr -d '\\r\\n' < '" + passWsl.replace(/'/g, "'\\''") + "'\nSH\nchmod 700 /tmp/smcc-askpass.sh; exec ssh " + sshArgs.join(' ') + " " + target;
+      if (!cfg.PASSWORD_FILE) throw new Error('Password file auth selected but no password file is configured.');
+      askpass = makeAskpassScripts(cfg.PASSWORD_FILE);
+      // Askpass script is a random temp file; password/path are not passed on process argv.
+      bashCmd = "export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=" + shQuote(askpass.shPathWsl) + " DISPLAY=:0; exec ssh " + sshArgs.map(shQuote).join(' ') + " " + shQuote(target);
     } else {
-      bashCmd = "exec ssh " + sshArgs.join(' ') + " " + target;
+      bashCmd = "exec ssh " + sshArgs.map(shQuote).join(' ') + " " + shQuote(target);
     }
-    const cmd = `wsl.exe -u ${cfg.WSL_USER || 'root'} -e bash -lc "${bashCmd.replace(/"/g, '\\\"')}"`;
+    const cmd = `wsl.exe -u ${cfg.WSL_USER || 'root'} -e bash -lc ${JSON.stringify(bashCmd)}`;
     await run('cmd.exe', ['/c', 'start', 'SSH Terminal', 'cmd.exe', '/k', cmd], { timeoutMs: 10000 });
+    // Note: temp askpass script may be needed by the interactive terminal session; cleanup is best-effort delayed.
+    if (askpass) setTimeout(() => { try { askpass.cleanup(); } catch {} }, 10 * 60 * 1000);
     log('Opened SSH terminal window');
     return true;
   });
@@ -159,23 +164,33 @@ function setupIpc() {
     const remoteCmd = action === 'status'
       ? `systemctl status ${service} --no-pager | head -20`
       : `systemctl restart ${service} && echo SERVICE_RESTARTED`;
-    // For restart we try sudo -n first (works with passwordless sudo); fall back to -S with password file only when using password-file auth.
     const restartRemote = action === 'status'
       ? remoteCmd
       : `if sudo -n true 2>/dev/null; then sudo -n systemctl restart ${service} && echo SERVICE_RESTARTED; else sudo -S -p '' systemctl restart ${service} && echo SERVICE_RESTARTED; fi`;
 
-    const q = (v) => "'" + String(v).replace(/'/g, "'\\''") + "'";
+    const q = (v) => shQuote(v);
     const sshCmd = 'ssh ' + sshArgs.map(q).join(' ') + ' ' + q(restartRemote);
+    let askpass = null;
     let bashCmd;
+    let stdinInput;
     if (auth === 'password-file') {
-      const passWsl = (typeof cfg.toWslPasswordPath === 'function') ? cfg.toWslPasswordPath() : '';
-      if (!passWsl) return { ok:false, error:'Password file not configured' };
-      // Password is read from local file and piped to sudo over SSH stdin only when needed; not logged.
-      bashCmd = "umask 077; export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/smcc-askpass.sh DISPLAY=:0; cat > /tmp/smcc-askpass.sh <<'SH'\n#!/bin/bash\ntr -d '\\r\\n' < " + q(passWsl) + "\nSH\nchmod 700 /tmp/smcc-askpass.sh; PW=$(tr -d '\\r\\n' < " + q(passWsl) + "); printf '%s\\n' \"$PW\" | setsid -w " + sshCmd;
+      if (!cfg.PASSWORD_FILE) return { ok:false, error:'Password file not configured' };
+      askpass = makeAskpassScripts(cfg.PASSWORD_FILE);
+      // SSH auth uses askpass temp script. For sudo -S fallback, password is piped via stdin (not argv).
+      bashCmd = "export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=" + q(askpass.shPathWsl) + " DISPLAY=:0; setsid -w " + sshCmd;
+      // Only provide stdin password for restart (sudo -S fallback may need it). Harmless for status.
+      if (action === 'restart') {
+        try { stdinInput = readPasswordFile(cfg.PASSWORD_FILE) + '\n'; } catch (e) { askpass.cleanup(); return { ok:false, error: e.message }; }
+      }
     } else {
       bashCmd = "setsid -w " + sshCmd;
     }
-    const r = await run('wsl.exe', ['-u', cfg.WSL_USER || 'root', '-e','bash','-lc', bashCmd], { timeoutMs: 25000 });
+    let r;
+    try {
+      r = await run('wsl.exe', ['-u', cfg.WSL_USER || 'root', '-e','bash','-lc', bashCmd], { timeoutMs: 25000, input: stdinInput });
+    } finally {
+      if (askpass) askpass.cleanup();
+    }
     const out = (r.stdout||'').replace(/Warning: Permanently added[^\n]*\n?/g,'').trim().slice(0,2000);
     const err = (r.stderr||'').replace(/Warning: Permanently added[^\n]*\n?/g,'').replace(/.*password.*/gi,'[redacted]').trim().slice(0,1000);
     if (r.ok) { log(`Service ${action} ${service}: ok`); return { ok:true, output: out }; }

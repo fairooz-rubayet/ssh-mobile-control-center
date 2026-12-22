@@ -1,50 +1,61 @@
 # Test Report
 
 Date: 2026-12-22
-Project: `ssh-mobile-control-center` (clean release)
+Project: `ssh-mobile-control-center` (release: `<release-dir>`)
 
 ## Environment
 
-- OS: Windows (workspace)
-- Node.js: v24.13.1 (local)
-- No real device connected during tests (per instructions)
+- OS: Windows (local workspace)
+- Node.js: v24.13.1
+- npm: available (used for audit/lock updates)
+- No physical device connected/modified
 
-## Automated/static checks
+## Passed tests/checks
 
 | Check | Result | Notes |
 |---|---|---|
-| `node --check` `control-center/src/main.js` | PASS |  |
-| `node --check` `control-center/src/server.js` | PASS |  |
-| `node --check` `control-center/src/lib/config.js` | PASS |  |
-| `node --check` `control-center/src/lib/connection.js` | PASS |  |
-| `node --check` `control-center/src/lib/monitor.js` | PASS |  |
-| `node --check` `control-center/src/lib/bridge.js` | PASS |  |
-| `node --check` `control-center/src/lib/exec.js` | PASS |  |
-| `node --check` `control-center/src/preload.js` | PASS |  |
-| `node --check` `control-center/src/renderer/web-adapter.js` | PASS |  |
-| `node --check` `control-center/src/renderer/app.js` | PASS | ES module |
-| PowerShell parse: `start-daisy-desktop.ps1` | PASS | Parser tokenization |
+| `node --check control-center/src/lib/auth.js` | PASS | New auth helper |
+| `node --check control-center/src/lib/config.js` | PASS |  |
+| `node --check control-center/src/lib/exec.js` | PASS |  |
+| `node --check control-center/src/lib/bridge.js` | PASS |  |
+| `node --check control-center/src/lib/monitor.js` | PASS |  |
+| `node --check control-center/src/lib/connection.js` | PASS |  |
+| `node --check control-center/src/main.js` | PASS |  |
+| `node --check control-center/src/server.js` | PASS |  |
+| `node --check control-center/src/preload.js` | PASS |  |
+| `node --check control-center/src/renderer/web-adapter.js` | PASS |  |
+| `node --check control-center/src/renderer/app.js` | PASS | ES module |
+| PowerShell parse: `start-daisy-desktop.ps1` | PASS |  |
 | PowerShell parse: `start-daisy-desktop-wifi.ps1` | PASS |  |
 | PowerShell parse: `connect-daisy.ps1` | PASS |  |
 | PowerShell parse: `start-daisy-sd-hub.ps1` | PASS |  |
 | PowerShell parse: `scripts/scan-secrets.ps1` | PASS |  |
-| Bash syntax (`bash -n`) for scripts | PASS | `_launcher_net.sh`, `_launcher_ping*.sh`, `_launcher_tunnel*.sh`, `_askpass.sh` |
-| Config load smoke (`require` config) | PASS | Loaded legacy-compatible defaults (`usb-wsl`, host `172.16.42.1`, validation ok) |
-| Config validation (invalid case) | PASS | Missing host/invalid port reported |
-| Config validation (valid Wi-Fi case) | PASS | `remoteDesktop.enabled=false` accepted |
-| Secret scan (`scripts/scan-secrets.ps1`) on release | PASS | No obvious secret/path patterns found |
-| Manual release grep for personal IP/path/keys | PASS | No real secrets/personal paths; expected filename references only |
+| Bash `-n`: `scripts/_launcher_net.sh` | PASS |  |
+| Bash `-n`: `scripts/_launcher_ping.sh` | PASS |  |
+| Bash `-n`: `scripts/_launcher_ping_wifi.sh` | PASS |  |
+| Bash `-n`: `scripts/_launcher_tunnel.sh` | PASS |  |
+| Bash `-n`: `scripts/_launcher_tunnel_wifi.sh` | PASS |  |
+| Bash `-n`: `scripts/_askpass.sh` | PASS |  |
+| Config validation smoke (invalid case) | PASS | Missing host/invalid port reported |
+| Config validation smoke (valid wifi/no-VNC) | PASS | Accepted |
+| Auth helper smoke test | PASS | Random temp askpass scripts created; no password embedded in script content; cleanup works |
+| `exec.run` stdin input smoke test | PASS | Used for sudo password piping path |
+| Secret scan (`scripts/scan-secrets.ps1`) | PASS | No obvious secret/path patterns found |
+| Manual tracked-content review for secrets/paths/IPs/keys | PASS | No real secrets/personal IPs/private keys in tracked release |
+| `npm audit --omit=dev --json` | PASS | 0 vulnerabilities (prod) |
+| `npm audit --json` (full) | PASS WITH DEV-ONLY FINDINGS | 10 vulns (0 critical, 5 high, 5 moderate), dev/build chain only |
 
-## Not run (requires device / user environment)
+## Not performed (not claimed)
 
-- Real USB attach (`usbipd`) / WSL USB network setup
-- Real SSH connection to Daisy or other device
-- Real VNC tunnel/noVNC live screen
-- Electron packaging (`npm run dist`)
-- End-to-end UI interaction against a live device
+- Live USB/usbipd device attach test
+- Live Wi-Fi/SSH connection test
+- Live VNC tunnel/noVNC desktop test
+- Real service restart against a device
+- Electron binary packaging/install test
+- End-to-end device monitoring against real hardware
 
-## Known limitations
+## Notes
 
-- Generic support is config-driven but only the original Daisy/postmarketOS workflow is historically proven by the existing project context.
-- Password auth is supported for compatibility; key/agent is recommended.
-- Some monitor fields depend on Linux tools/services present on the target device.
+- Production (runtime) dependency audit is clean.
+- Remaining npm audit findings are limited to dev/build dependencies (Electron/electron-builder packaging chain). They were not treated as runtime blockers but are documented.
+- Password-file auth was hardened, but key/agent auth remains the recommended mode.

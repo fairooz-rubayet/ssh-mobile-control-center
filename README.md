@@ -185,4 +185,6 @@ See [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT for original project code — see [LICENSE](LICENSE).
+
+Bundled third-party components (notably noVNC/MPL-2.0 and pako/MIT) retain their upstream licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and license files under `control-center/src/renderer/novnc/`.

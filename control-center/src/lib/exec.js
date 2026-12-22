@@ -2,15 +2,23 @@ const { spawn } = require('child_process');
 
 function run(cmd, args, options = {}) {
   const timeoutMs = options.timeoutMs || 15000;
+  const input = options.input;
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
     let settled = false;
+    const stdio = options.stdio || (input !== undefined ? ['pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe']);
+    const spawnOpts = { ...options };
+    delete spawnOpts.input;
     const child = spawn(cmd, args, {
       windowsHide: true,
-      ...options,
-      stdio: ['ignore', 'pipe', 'pipe']
+      ...spawnOpts,
+      stdio
     });
+    if (input !== undefined && child.stdin) {
+      try { child.stdin.write(input); } catch {}
+      try { child.stdin.end(); } catch {}
+    }
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;

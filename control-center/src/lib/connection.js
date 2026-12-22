@@ -4,9 +4,10 @@ const path = require('path');
 const fs = require('fs');
 const { run, sleep } = require('./exec');
 const cfg = require('./config');
+const { makeAskpassScripts, readPasswordFile, shQuote } = require('./auth');
 
 function shellQuote(s) {
-  return `'${String(s).replace(/'/g, `'\\''`)}'`;
+  return shQuote(s);
 }
 
 class ConnectionManager {
@@ -158,20 +159,16 @@ class ConnectionManager {
     args.push(this._sshTarget(), 'echo PING_OK');
 
     if (auth === 'password-file') {
-      const passWsl = (typeof cfg.toWslPasswordPath === 'function') ? cfg.toWslPasswordPath() : '';
-      if (!passWsl) return false;
-      const cmd = [
-        'umask 077',
-        'export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/smcc-askpass.sh DISPLAY=:0',
-        "cat > /tmp/smcc-askpass.sh <<'SH'",
-        '#!/bin/bash',
-        "tr -d '\r\n' < " + shellQuote(passWsl),
-        'SH',
-        'chmod 700 /tmp/smcc-askpass.sh',
-        'setsid -w ssh ' + args.map(shellQuote).join(' ')
-      ].join('; ');
-      const r = await run('wsl.exe', [...this._wslPrefixArgs(), cmd], { timeoutMs: 12000 });
-      return (r.stdout||'').includes('PING_OK');
+      if (!cfg.PASSWORD_FILE) return false;
+      let askpass;
+      try { askpass = makeAskpassScripts(cfg.PASSWORD_FILE); } catch { return false; }
+      try {
+        const cmd = `export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=${shellQuote(askpass.shPathWsl)} DISPLAY=:0; setsid -w ssh ${args.map(shellQuote).join(' ')}`;
+        const r = await run('wsl.exe', [...this._wslPrefixArgs(), cmd], { timeoutMs: 12000 });
+        return (r.stdout||'').includes('PING_OK');
+      } finally {
+        askpass.cleanup();
+      }
     }
 
     // key/agent: run via WSL ssh
@@ -215,19 +212,11 @@ class ConnectionManager {
       else if (auth === 'password-file') args.push('-o', 'PreferredAuthentications=password', '-o', 'PubkeyAuthentication=no');
       args.push(this._sshTarget());
       if (auth === 'password-file') {
-        const passWsl = (typeof cfg.toWslPasswordPath === 'function') ? cfg.toWslPasswordPath() : '';
-        if (!passWsl) throw new Error('Password file auth selected but no password file is configured.');
-        const cmd = [
-          'umask 077',
-          'export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/smcc-askpass.sh DISPLAY=:0',
-          "cat > /tmp/smcc-askpass.sh <<'SH'",
-          '#!/bin/bash',
-          "tr -d '\r\n' < " + shellQuote(passWsl),
-          'SH',
-          'chmod 700 /tmp/smcc-askpass.sh',
-          'exec setsid -w ssh ' + args.map(shellQuote).join(' ')
-        ].join('; ');
+        if (!cfg.PASSWORD_FILE) throw new Error('Password file auth selected but no password file is configured.');
+        const askpass = makeAskpassScripts(cfg.PASSWORD_FILE);
+        const cmd = `export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=${shellQuote(askpass.shPathWsl)} DISPLAY=:0; exec setsid -w ssh ${args.map(shellQuote).join(' ')}`;
         proc = spawn('wsl.exe', [...this._wslPrefixArgs(), cmd], { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
+        proc.on('close', () => { try { askpass.cleanup(); } catch {} });
       } else {
         const cmd = 'exec setsid -w ssh ' + args.map(shellQuote).join(' ');
         proc = spawn('wsl.exe', [...this._wslPrefixArgs(), cmd], { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
@@ -242,9 +231,15 @@ class ConnectionManager {
       const sshExe = 'C:\\Windows\\System32\\OpenSSH\\ssh.exe';
       const useWin = fs.existsSync(sshExe);
       if (useWin) {
-        const env = auth === 'password-file' ? this._hostSshPasswordEnv() : process.env;
-        if (auth === 'password-file' && !cfg.PASSWORD_FILE) throw new Error('Password file auth selected but no password file is configured.');
+        let askpass = null;
+        let env = process.env;
+        if (auth === 'password-file') {
+          if (!cfg.PASSWORD_FILE) throw new Error('Password file auth selected but no password file is configured.');
+          askpass = makeAskpassScripts(cfg.PASSWORD_FILE);
+          env = { ...process.env, SSH_ASKPASS: askpass.cmdPath, SSH_ASKPASS_REQUIRE: 'force', DISPLAY: '1' };
+        }
         proc = spawn(sshExe, args, { windowsHide: true, stdio: ['ignore','pipe','pipe'], env });
+        if (askpass) proc.on('close', () => { try { askpass.cleanup(); } catch {} });
       } else {
         // fallback to WSL ssh
         const wslArgs = this._sshCommonArgs();
@@ -253,19 +248,11 @@ class ConnectionManager {
         else if (auth === 'password-file') wslArgs.push('-o', 'PreferredAuthentications=password', '-o', 'PubkeyAuthentication=no');
         wslArgs.push(this._sshTarget());
         if (auth === 'password-file') {
-          const passWsl = (typeof cfg.toWslPasswordPath === 'function') ? cfg.toWslPasswordPath() : '';
-          if (!passWsl) throw new Error('Password file auth selected but no password file is configured.');
-          const cmd = [
-            'umask 077',
-            'export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/smcc-askpass.sh DISPLAY=:0',
-            "cat > /tmp/smcc-askpass.sh <<'SH'",
-            '#!/bin/bash',
-            "tr -d '\r\n' < " + shellQuote(passWsl),
-            'SH',
-            'chmod 700 /tmp/smcc-askpass.sh',
-            'exec setsid -w ssh ' + wslArgs.map(shellQuote).join(' ')
-          ].join('; ');
+          if (!cfg.PASSWORD_FILE) throw new Error('Password file auth selected but no password file is configured.');
+          const askpass = makeAskpassScripts(cfg.PASSWORD_FILE);
+          const cmd = `export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=${shellQuote(askpass.shPathWsl)} DISPLAY=:0; exec setsid -w ssh ${wslArgs.map(shellQuote).join(' ')}`;
           proc = spawn('wsl.exe', [...this._wslPrefixArgs(), cmd], { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
+          proc.on('close', () => { try { askpass.cleanup(); } catch {} });
         } else {
           proc = spawn('wsl.exe', [...this._wslPrefixArgs(), 'exec setsid -w ssh ' + wslArgs.map(shellQuote).join(' ')], { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
         }

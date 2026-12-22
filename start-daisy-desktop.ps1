@@ -39,7 +39,7 @@ $askpass = Join-Path $Base 'scripts\_askpass.cmd'
 if (!(Test-Path $askpass)) { $askpass = Join-Path $Base '_daisy_askpass.cmd' }
 
 if ($transport -ne 'usb-wsl') {
-  Info "Transport is '$transport' (not usb-wsl). Use the Wi-Fi/direct launcher for non-USB transports."
+  Fail "Configured transport is '$transport' (not usb-wsl). Use start-daisy-desktop-wifi.ps1 for Wi-Fi/direct transports, or set device.transport to 'usb-wsl' in config.json."
 }
 
 if (-not (Test-Path $usbipd)) { Fail "usbipd-win not found at $usbipd. Install usbipd-win or set usb.usbipdPath in config.json." }

@@ -1,5 +1,6 @@
 const { run } = require('./exec');
 const cfg = require('./config');
+const { makeAskpassScripts, shQuote } = require('./auth');
 
 function buildRemoteScript() {
   const services = (cfg.MONITOR_SERVICES && cfg.MONITOR_SERVICES.length ? cfg.MONITOR_SERVICES : ['sshd']).join(' ');
@@ -181,24 +182,24 @@ class Monitor {
   async poll() {
     const remoteScript = buildRemoteScript();
     const { args, auth } = this._buildSshArgs(['bash -s']);
-    const sshTargetArgs = args.map(a => `'${String(a).replace(/'/g, `'\\''`)}'`).join(' ');
+    const sshTargetArgs = args.map(a => shQuote(a)).join(' ');
 
+    let askpass = null;
     let cmd;
     if (auth === 'password-file') {
-      const passWsl = (typeof cfg.toWslPasswordPath === 'function') ? cfg.toWslPasswordPath() : '';
-      if (!passWsl) {
+      if (!cfg.PASSWORD_FILE) {
         return { ok: false, error: 'Password file auth selected but no password file is configured.', ts: Date.now(), stale: this.lastGood };
       }
-      // Read password from a local file via askpass; never embed the password value.
+      try {
+        askpass = makeAskpassScripts(cfg.PASSWORD_FILE);
+      } catch (e) {
+        return { ok: false, error: 'Password-file auth unavailable: ' + (e.message || e), ts: Date.now(), stale: this.lastGood };
+      }
+      // Askpass script is a protected temp file (random name). It reads the password file;
+      // the password value and password-file path are not passed as process arguments.
       cmd = [
         'set -e',
-        'umask 077',
-        'export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=/tmp/smcc-askpass.sh DISPLAY=:0',
-        "cat > /tmp/smcc-askpass.sh <<'SH'",
-        '#!/bin/bash',
-        `tr -d '\\r\\n' < '${String(passWsl).replace(/'/g, `'\\''`)}'`,
-        'SH',
-        'chmod 700 /tmp/smcc-askpass.sh',
+        `export SSH_ASKPASS_REQUIRE=force SSH_ASKPASS=${shQuote(askpass.shPathWsl)} DISPLAY=:0`,
         `setsid -w ssh ${sshTargetArgs} <<'REMOTE'`,
         remoteScript,
         'REMOTE'
@@ -212,7 +213,12 @@ class Monitor {
       ].join('\n');
     }
 
-    const r = await run('wsl.exe', ['-u', cfg.WSL_USER || 'root', '-e', 'bash', '-lc', cmd], { timeoutMs: cfg.CMD_TIMEOUT_MS });
+    let r;
+    try {
+      r = await run('wsl.exe', ['-u', cfg.WSL_USER || 'root', '-e', 'bash', '-lc', cmd], { timeoutMs: cfg.CMD_TIMEOUT_MS });
+    } finally {
+      if (askpass) askpass.cleanup();
+    }
     if (!r.ok) {
       const msg = (r.timedOut ? 'SSH/monitor timeout' : 'SSH/monitor failed') + (r.stderr ? `: ${sanitizeErr(r.stderr)}` : '');
       this.lastError = msg;
