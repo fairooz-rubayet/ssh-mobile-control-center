@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src ws://127.0.0.1:6080 http://127.0.0.1:*; font-src 'self' data:;">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SSH Mobile Control Center</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow-a"></div>
+  <div class="bg-glow bg-glow-b"></div>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M7 3h5a7 7 0 1 1 0 14H7V3Z" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M10 7h2a3 3 0 1 1 0 6h-2V7Z" fill="currentColor" opacity=".9"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title" id="brand-title">SSH Mobile Control Center</div>
+          <div class="brand-sub"><span id="brand-device">Mobile device</span> <span class="brand-dot">?</span> <span id="brand-profile">SSH</span> <span class="brand-dot">?</span> <span id="mode-label">-</span></div>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="pill" id="conn-pill" title="Connection status">
+          <span class="dot offline" id="conn-dot"></span>
+          <span id="conn-text">OFFLINE</span>
+        </div>
+        <div class="top-meta">
+          <span class="meta-item"><span class="meta-label">Phase</span> <span class="meta-value" id="conn-phase">idle</span></span>
+          <span class="meta-sep">•</span>
+          <span class="meta-item"><span class="meta-label">Last update</span> <span class="meta-value" id="last-update">never</span></span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-ghost" id="btn-refresh" title="Refresh metrics now">
+          <span class="btn-icon" aria-hidden="true">↻</span><span>Refresh</span>
+        </button>
+        <button class="btn btn-primary" id="btn-connect">
+          <span class="btn-icon" aria-hidden="true">●</span><span>Connect</span>
+        </button>
+        <button class="btn btn-ghost btn-danger-hover" id="btn-disconnect">Disconnect</button>
+      </div>
+    </header>
+
+    <section class="status-strip" aria-label="Quick status">
+      <div class="status-chip">
+        <span class="status-chip-label">Device</span>
+        <span class="status-chip-value" id="strip-device">-</span>
+      </div>
+      <div class="status-chip">
+        <span class="status-chip-label">SSH</span>
+        <span class="status-chip-value" id="m-net-ssh">—</span>
+      </div>
+      <div class="status-chip">
+        <span class="status-chip-label">Tunnel</span>
+        <span class="status-chip-value" id="m-net-vnc">—</span>
+      </div>
+      <div class="status-chip">
+        <span class="status-chip-label">Battery</span>
+        <span class="status-chip-value" id="strip-battery">—</span>
+      </div>
+      <div class="status-chip">
+        <span class="status-chip-label">Temp</span>
+        <span class="status-chip-value" id="strip-temp">—</span>
+      </div>
+    </section>
+
+    <main class="main">
+      <section class="left">
+        <div class="section-head">
+          <div>
+            <div class="section-title">System overview</div>
+            <div class="section-sub">Live metrics from the phone over SSH</div>
+          </div>
+        </div>
+        <div class="cards">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">System</div>
+              <div class="card-badge">info</div>
+            </div>
+            <div class="kv"><span>Hostname</span><span id="m-hostname">—</span></div>
+            <div class="kv"><span>OS</span><span id="m-os">—</span></div>
+            <div class="kv"><span>Kernel</span><span id="m-kernel">—</span></div>
+            <div class="kv"><span>Arch</span><span id="m-arch">—</span></div>
+            <div class="kv"><span>Uptime</span><span id="m-uptime">—</span></div>
+            <div class="kv"><span>Load (1/5/15)</span><span id="m-load">—</span></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">CPU</div>
+              <div class="card-badge accent" id="cpu-badge">—</div>
+            </div>
+            <div class="kv"><span>Model</span><span id="m-cpu-model">Cortex-A53</span></div>
+            <div class="kv"><span>Cores</span><span id="m-cpu-cores">8</span></div>
+            <div class="kv"><span>Usage</span><span class="value-strong" id="m-cpu-usage">—</span></div>
+            <div class="bar"><div class="bar-fill" id="cpu-bar" style="width:0%"></div></div>
+            <div class="spark-wrap">
+              <div class="spark-label">Usage history</div>
+              <canvas id="cpu-spark" width="320" height="56"></canvas>
+            </div>
+            <div class="cores" id="cpu-cores"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">Memory</div>
+              <div class="card-badge accent-blue" id="mem-badge">—</div>
+            </div>
+            <div class="kv"><span>Total</span><span id="m-mem-total">—</span></div>
+            <div class="kv"><span>Used</span><span id="m-mem-used">—</span></div>
+            <div class="kv"><span>Available</span><span id="m-mem-avail">—</span></div>
+            <div class="kv"><span>Usage</span><span class="value-strong" id="m-mem-pct">—</span></div>
+            <div class="bar"><div class="bar-fill mem" id="mem-bar" style="width:0%"></div></div>
+            <div class="spark-wrap">
+              <div class="spark-label">Usage history</div>
+              <canvas id="mem-spark" width="320" height="56"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">Storage</div>
+              <div class="card-badge accent-warm" id="disk-badge">—</div>
+            </div>
+            <div class="kv"><span>Root total</span><span id="m-disk-total">—</span></div>
+            <div class="kv"><span>Used</span><span id="m-disk-used">—</span></div>
+            <div class="kv"><span>Free</span><span id="m-disk-free">—</span></div>
+            <div class="kv"><span>Usage</span><span class="value-strong" id="m-disk-pct">—</span></div>
+            <div class="bar"><div class="bar-fill disk" id="disk-bar" style="width:0%"></div></div>
+            <div class="storage-note muted">Root filesystem (<code>/</code>) on device</div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">Temperature / Battery</div>
+              <div class="card-badge" id="temp-badge">—</div>
+            </div>
+            <div class="kv"><span>Battery</span><span class="value-strong" id="m-batt-pct">—</span></div>
+            <div class="kv"><span>Status</span><span id="m-batt-status">—</span></div>
+            <div class="kv"><span>Voltage</span><span id="m-batt-volt">—</span></div>
+            <div class="kv"><span>Max temp</span><span id="m-temp-max">—</span></div>
+            <div class="thermals" id="thermals"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">Network</div>
+              <div class="card-badge">link</div>
+            </div>
+            <div class="kv"><span>USB gadget</span><span id="m-net-usb">—</span></div>
+            <div class="kv"><span>Phone IP</span><span id="m-net-phone">172.16.42.1</span></div>
+            <div class="kv"><span>Host IP</span><span id="m-net-host">172.16.42.2</span></div>
+            <div class="kv"><span>Wi-Fi</span><span id="m-net-wifi">—</span></div>
+            <div class="card-actions card-actions-inline">
+              <button class="btn btn-small" id="btn-copy-ip">Copy IP</button>
+              <button class="btn btn-small" id="btn-copy-ssh">Copy SSH</button>
+              <button class="btn btn-small" id="btn-ssh-term">SSH terminal</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card services-card">
+          <div class="card-title-row">
+            <div>
+              <div class="card-title">Services</div>
+              <div class="card-subtitle">Key systemd units on the phone</div>
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-small" id="btn-restart-wayvnc">Restart WayVNC</button>
+              <button class="btn btn-small" id="btn-restart-phosh">Restart Phosh</button>
+            </div>
+          </div>
+          <div class="services" id="services">
+            <div class="svc"><span class="svc-dot" id="svc-sshd"></span><span class="svc-name">sshd</span><span class="svc-state" id="svc-sshd-state">—</span></div>
+            <div class="svc"><span class="svc-dot" id="svc-phosh-headless"></span><span class="svc-name">phosh-headless</span><span class="svc-state" id="svc-phosh-headless-state">—</span></div>
+            <div class="svc"><span class="svc-dot" id="svc-wayvnc"></span><span class="svc-name">wayvnc</span><span class="svc-state" id="svc-wayvnc-state">—</span></div>
+            <div class="svc"><span class="svc-dot" id="svc-NetworkManager"></span><span class="svc-name">NetworkManager</span><span class="svc-state" id="svc-NetworkManager-state">—</span></div>
+            <div class="svc"><span class="svc-dot" id="svc-pipewire"></span><span class="svc-name">pipewire</span><span class="svc-state" id="svc-pipewire-state">—</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="right">
+        <div class="card screen-card">
+          <div class="card-title-row">
+            <div>
+              <div class="card-title">Live Phone Screen</div>
+              <div class="card-subtitle">Embedded noVNC viewer <span class="muted">·</span> <span id="vnc-state">VNC: disconnected</span></div>
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-small" id="btn-vnc-reconnect">Reconnect viewer</button>
+              <button class="btn btn-small" id="btn-vnc-scale">Scale: Fit</button>
+            </div>
+          </div>
+          <div class="screen-shell">
+            <div class="screen-shell-top">
+              <span class="screen-shell-dot"></span>
+              <span class="screen-shell-title" id="screen-shell-title">device ? live display</span>
+            </div>
+            <div class="screen-wrap" id="screen-wrap">
+              <div id="vnc-container"></div>
+              <div class="screen-overlay" id="screen-overlay">
+                <div class="overlay-icon" aria-hidden="true">
+                  <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><rect x="7" y="3" width="10" height="18" rx="2.5" stroke="currentColor" stroke-width="1.6"/><path d="M10 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                </div>
+                <div class="overlay-title" id="overlay-title">Screen offline</div>
+                <div class="overlay-sub" id="overlay-sub">Connect to start the live VNC view.</div>
+              </div>
+            </div>
+          </div>
+          <div class="screen-meta">
+            <span class="screen-meta-left"><span class="meta-dot"></span><span id="screen-meta-text">Waiting for connection</span></span>
+            <span class="muted">Tip: click the screen to focus keyboard input.</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="bottom">
+      <div class="card logs-card">
+        <div class="card-title-row">
+          <div>
+            <div class="card-title">Logs / Events</div>
+            <div class="card-subtitle">Recent connection, service, and monitor activity</div>
+          </div>
+          <div class="card-actions">
+            <button class="btn btn-small" id="btn-export">Export diagnostics</button>
+            <button class="btn btn-small" id="btn-clear-logs">Clear logs</button>
+          </div>
+        </div>
+        <div class="logs" id="logs"></div>
+      </div>
+    </section>
+  </div>
+  <script src="./web-adapter.js?v=5"></script>
+  <script type="module" src="./app.js?v=5"></script>
+</body>
+</html>

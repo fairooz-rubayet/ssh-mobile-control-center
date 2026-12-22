@@ -1,0 +1,32 @@
+{
+  "name": "Xiaomi Mi A2 Lite (daisy, postmarketOS)",
+  "profile": "daisy-postmarketos",
+  "transport": "usb-wsl",
+  "ssh": {
+    "host": "172.16.42.1",
+    "port": 22,
+    "user": "user",
+    "authMode": "password-file",
+    "passwordFile": ".device-password.txt"
+  },
+  "remoteDesktop": {
+    "enabled": true,
+    "type": "vnc",
+    "remoteHost": "127.0.0.1",
+    "remotePort": 5901,
+    "localPort": 5901,
+    "webPort": 6080
+  },
+  "usb": {
+    "expectedVidPid": "18d1:d001",
+    "fastbootVidPid": "18d1:d00d",
+    "network": {
+      "hostIp": "172.16.42.2",
+      "phoneIp": "172.16.42.1",
+      "cidr": 24
+    }
+  },
+  "monitoring": {
+    "services": ["sshd", "phosh-headless", "wayvnc", "NetworkManager", "pipewire"]
+  }
+}

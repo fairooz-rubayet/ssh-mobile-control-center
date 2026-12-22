@@ -1,0 +1,23 @@
+{
+  "name": "Generic Linux Mobile Device",
+  "profile": "generic-linux",
+  "transport": "wifi",
+  "ssh": {
+    "host": "192.168.1.100",
+    "port": 22,
+    "user": "user",
+    "authMode": "agent"
+  },
+  "remoteDesktop": {
+    "enabled": false,
+    "type": "vnc",
+    "remoteHost": "127.0.0.1",
+    "remotePort": 5901,
+    "localPort": 5901,
+    "webPort": 6080
+  },
+  "monitoring": {
+    "pollMs": 2500,
+    "services": ["sshd", "NetworkManager"]
+  }
+}

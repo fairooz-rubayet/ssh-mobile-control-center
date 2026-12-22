@@ -1,0 +1,47 @@
+{
+  "name": "ssh-mobile-control-center",
+  "version": "1.0.0",
+  "description": "SSH Mobile Control Center - monitor and control Linux mobile devices over SSH from Windows",
+  "main": "src/main.js",
+  "author": "Local",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "start:web": "node src/server.js",
+    "start:dev": "electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder --win portable"
+  },
+  "dependencies": {
+    "@novnc/novnc": "^1.5.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "local.ssh-mobile-control-center",
+    "productName": "SSH Mobile Control Center",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "node_modules/**/*"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    }
+  }
+}

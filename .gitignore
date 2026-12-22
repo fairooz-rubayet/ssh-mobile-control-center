@@ -1,0 +1,56 @@
+# Dependencies / builds
+node_modules/
+control-center/node_modules/
+dist/
+build/
+control-center/dist/
+control-center/build/
+
+# Logs / diagnostics
+*.log
+*.out.log
+*.err.log
+*_diagnostics*.txt
+daisy-diagnostics-*.txt
+desktop-performance-report.txt
+fastboot-diagnostics.txt
+gui-diagnostics.txt
+daisy-capability-audit.txt
+getvar-all.txt
+
+# Local secrets / personal config
+.env
+.env.*
+!.env.example
+config.json
+connection.json
+wifi-ip.txt
+.device-password.txt
+*_askpass*
+!scripts/_askpass.cmd
+!scripts/_askpass.sh
+*.pem
+*.key
+*.ppk
+id_rsa
+id_ed25519
+id_ecdsa
+
+# Local runtime/generated
+_portproxy_*.ps1
+_publish_prep/
+
+# OS/editor junk
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Device images / large artifacts
+*.img
+*.img.xz
+*.sha256
+*.dump
+google-usb-driver/
+
+# Personal screenshots / local captures
+screenshots/

@@ -1,0 +1,42 @@
+{
+  "device": {
+    "name": "My Mobile Device",
+    "profile": "generic-linux",
+    "transport": "wifi"
+  },
+  "ssh": {
+    "host": "192.168.1.100",
+    "port": 22,
+    "user": "user",
+    "authMode": "agent",
+    "keyPath": "",
+    "passwordFile": ""
+  },
+  "remoteDesktop": {
+    "enabled": true,
+    "type": "vnc",
+    "remoteHost": "127.0.0.1",
+    "remotePort": 5901,
+    "localPort": 5901,
+    "webPort": 6080
+  },
+  "usb": {
+    "usbipdPath": "C:\\Program Files\\usbipd-win\\usbipd.exe",
+    "expectedVidPid": "18d1:d001",
+    "fastbootVidPid": "18d1:d00d",
+    "wslDistribution": "",
+    "wslUser": "root",
+    "network": {
+      "hostIp": "172.16.42.2",
+      "phoneIp": "172.16.42.1",
+      "cidr": 24
+    }
+  },
+  "monitoring": {
+    "pollMs": 2500,
+    "services": ["sshd", "phosh-headless", "wayvnc", "NetworkManager", "pipewire"]
+  },
+  "app": {
+    "port": 8765
+  }
+}
