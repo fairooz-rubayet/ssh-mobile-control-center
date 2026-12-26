@@ -10,7 +10,8 @@
     "user": "user",
     "authMode": "agent",
     "keyPath": "",
-    "passwordFile": ""
+    "passwordFile": "",
+    "strictHostKeyChecking": true
   },
   "remoteDesktop": {
     "enabled": true,
